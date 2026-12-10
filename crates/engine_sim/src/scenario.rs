@@ -1,7 +1,12 @@
 //! Descripción del estado inicial de una partida.
 
-use engine_core::{CountryId, Fixed};
+use core::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use engine_core::math::ratio;
+use engine_core::{CountryId, Fixed, ProvinceId};
 use engine_map::ProvinceGraph;
+use engine_map::generators::hash64;
 use thiserror::Error;
 
 /// Estado inicial de una provincia (en el mismo orden que el grafo).
@@ -68,5 +73,99 @@ impl Scenario {
             }
         }
         Ok(())
+    }
+}
+
+/// Genera un escenario de prueba sobre un mapa: `country_count` países
+/// contiguos que crecen desde capitales en regiones distintas (Dijkstra
+/// multi-origen hasta un coste `reach`), dejando sin dueño lo que queda lejos.
+/// Determinista para un mismo `(map, seed)`.
+#[must_use]
+pub fn procedural_scenario(
+    map: ProvinceGraph,
+    seed: u64,
+    country_count: u32,
+    reach: u64,
+) -> Scenario {
+    let n = map.province_count();
+    let mut capitals: Vec<ProvinceId> = Vec::new();
+    let mut used_regions = Vec::new();
+    let mut attempt = 0_u64;
+    while capitals.len() < country_count as usize && attempt < 64 * u64::from(country_count) + 64 {
+        let p = ProvinceId((hash64(seed, 0xCA9, attempt) % n.max(1) as u64) as u32);
+        attempt += 1;
+        let region = map.region_of(p);
+        if !used_regions.contains(&region) {
+            used_regions.push(region);
+            capitals.push(p);
+        }
+    }
+
+    let mut dist = vec![u64::MAX; n];
+    let mut owner: Vec<Option<CountryId>> = vec![None; n];
+    let mut open = BinaryHeap::new();
+    for (i, &c) in capitals.iter().enumerate() {
+        dist[c.index()] = 0;
+        owner[c.index()] = Some(CountryId(i as u32));
+        open.push(Reverse((0_u64, i as u32, c)));
+    }
+    while let Some(Reverse((d, country, p))) = open.pop() {
+        if d > dist[p.index()] || owner[p.index()] != Some(CountryId(country)) {
+            continue;
+        }
+        for (next, cost) in map.edges(p) {
+            let nd = d + u64::from(cost);
+            if nd <= reach && nd < dist[next.index()] {
+                dist[next.index()] = nd;
+                owner[next.index()] = Some(CountryId(country));
+                open.push(Reverse((nd, country, next)));
+            }
+        }
+    }
+
+    let provinces = (0..n)
+        .map(|i| ProvinceSetup {
+            owner: owner[i],
+            population: 2_000 + (hash64(seed, 0x909, i as u64) % 48_000) as i64,
+            growth_rate: if owner[i].is_some() {
+                ratio(2, 1000)
+            } else {
+                ratio(1, 1000)
+            },
+        })
+        .collect();
+    Scenario {
+        seed,
+        start_year: 1444,
+        map,
+        provinces,
+        countries: vec![
+            CountrySetup {
+                treasury: Fixed::from_num(100)
+            };
+            capitals.len()
+        ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_map::generators::grid;
+
+    #[test]
+    fn procedural_is_valid_and_deterministic() {
+        let a = procedural_scenario(grid(32, 32, 4), 5, 8, 60);
+        let b = procedural_scenario(grid(32, 32, 4), 5, 8, 60);
+        assert_eq!(a.validate(), Ok(()));
+        assert_eq!(a.countries.len(), 8);
+        assert_eq!(a.provinces, b.provinces);
+        for c in 0..8 {
+            assert!(a.provinces.iter().any(|p| p.owner == Some(CountryId(c))));
+        }
+        assert!(
+            a.provinces.iter().any(|p| p.owner.is_none()),
+            "queda tierra libre"
+        );
     }
 }

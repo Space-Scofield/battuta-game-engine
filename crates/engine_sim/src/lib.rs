@@ -22,6 +22,6 @@ pub mod simulation;
 pub mod systems;
 
 pub use command::{CommandError, CommandKey, IssuerId, ScheduledCommand, SimCommand};
-pub use scenario::{CountrySetup, ProvinceSetup, Scenario, ScenarioError};
+pub use scenario::{CountrySetup, ProvinceSetup, Scenario, ScenarioError, procedural_scenario};
 pub use schedule::SimPhase;
-pub use simulation::{SimError, Simulation};
+pub use simulation::{CountrySnapshot, ProvinceSnapshot, SimError, Simulation};

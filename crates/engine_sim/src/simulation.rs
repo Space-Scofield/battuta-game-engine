@@ -3,7 +3,8 @@
 use bevy_ecs::message::Messages;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleBuildError;
-use engine_core::{CountryId, DeterministicRng, ProvinceId, SimulationClock, StateHash};
+use engine_core::{CountryId, DeterministicRng, Fixed, ProvinceId, SimulationClock, StateHash};
+use engine_map::ProvinceGraph;
 use thiserror::Error;
 
 use crate::command::{CommandError, CommandQueue, ScheduledCommand, SimCommand};
@@ -16,6 +17,23 @@ use crate::resources::{
 };
 use crate::scenario::{Scenario, ScenarioError};
 use crate::schedule::build_schedule;
+
+/// Vista de solo lectura de una provincia (para UI y render).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProvinceSnapshot {
+    pub id: ProvinceId,
+    pub owner: Option<CountryId>,
+    pub population: i64,
+    pub growth_rate: Fixed,
+}
+
+/// Vista de solo lectura de un país.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CountrySnapshot {
+    pub id: CountryId,
+    pub treasury: Fixed,
+    pub provinces: u32,
+}
 
 #[derive(Debug, Error)]
 pub enum SimError {
@@ -151,6 +169,55 @@ impl Simulation {
     /// Hash BLAKE3 del estado completo.
     pub fn state_hash(&mut self) -> StateHash {
         world_state_hash(&mut self.world)
+    }
+
+    /// Reloj de la simulación.
+    #[must_use]
+    pub fn clock(&self) -> SimulationClock {
+        *self.world.resource::<SimulationClock>()
+    }
+
+    /// Topología del mapa.
+    #[must_use]
+    pub fn map(&self) -> &ProvinceGraph {
+        &self.world.resource::<WorldMapGraph>().0
+    }
+
+    /// Número de provincias.
+    #[must_use]
+    pub fn province_count(&self) -> usize {
+        self.world.resource::<ProvinceIndex>().0.len()
+    }
+
+    /// Número de países.
+    #[must_use]
+    pub fn country_count(&self) -> usize {
+        self.world.resource::<CountryIndex>().0.len()
+    }
+
+    /// Estado actual de una provincia.
+    #[must_use]
+    pub fn province(&self, id: ProvinceId) -> Option<ProvinceSnapshot> {
+        let e = self.world.resource::<ProvinceIndex>().get(id)?;
+        let w = &self.world;
+        Some(ProvinceSnapshot {
+            id,
+            owner: w.get::<ProvinceOwner>(e)?.0,
+            population: w.get::<Population>(e)?.count,
+            growth_rate: w.get::<GrowthRate>(e)?.0,
+        })
+    }
+
+    /// Estado actual de un país.
+    #[must_use]
+    pub fn country(&self, id: CountryId) -> Option<CountrySnapshot> {
+        let e = self.world.resource::<CountryIndex>().get(id)?;
+        let w = &self.world;
+        Some(CountrySnapshot {
+            id,
+            treasury: w.get::<Treasury>(e)?.gold,
+            provinces: w.get::<ProvinceCount>(e)?.0,
+        })
     }
 
     /// Acceso de solo lectura al mundo (para render, UI y tests).
