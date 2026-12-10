@@ -428,6 +428,7 @@ dependencies = [
  "bevy_ecs",
  "engine_core",
  "engine_map",
+ "rand_chacha",
  "rand_core",
  "thiserror",
 ]
