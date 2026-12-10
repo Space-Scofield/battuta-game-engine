@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::Context as _;
-use engine_core::{ArmyId, ProvinceId};
+use engine_core::{ArmyId, ProvinceId, VirtualFs};
 use engine_map::IdMap;
-use engine_map::generators::{VoronoiParams, voronoi};
+use engine_map::{MAP_DEFINITION, ProvinceGraph, load_map};
 use engine_render::{Camera2D, ProvinceVisual, UnitInstance};
 use engine_sim::{
     CommandKey, IssuerId, ScheduledCommand, SimCommand, Simulation, procedural_scenario,
@@ -53,6 +53,15 @@ pub struct App {
     exit_after_capture: bool,
 }
 
+/// Coste medio de las fronteras del mapa (mínimo 1).
+fn mean_edge_cost(graph: &ProvinceGraph) -> u64 {
+    let (sum, n) = graph
+        .provinces()
+        .flat_map(|p| graph.edges(p).map(|(_, c)| u64::from(c)))
+        .fold((0_u64, 0_u64), |(s, n), c| (s + c, n + 1));
+    (sum / n.max(1)).max(1)
+}
+
 /// Guarda un frame RGBA8 como PNG.
 fn save_png(path: &Path, size: [u32; 2], rgba: &[u8]) -> anyhow::Result<()> {
     let file =
@@ -67,10 +76,19 @@ fn save_png(path: &Path, size: [u32; 2], rgba: &[u8]) -> anyhow::Result<()> {
 impl App {
     pub fn new(config: Config) -> anyhow::Result<Self> {
         let start = Instant::now();
-        let generated =
-            voronoi(VoronoiParams::default(), config.seed).context("generando el mapa")?;
+        let vfs = VirtualFs::with_mods(&config.data_dir, &config.mods_dir, &config.mods)
+            .context("montando el sistema de archivos virtual")?;
+        println!("VFS: {}", vfs.layers().collect::<Vec<_>>().join(" > "));
+        let generated = load_map(&vfs, MAP_DEFINITION, config.seed).with_context(|| {
+            format!(
+                "cargando el mapa ({MAP_DEFINITION}, servido por '{}')",
+                vfs.resolve(MAP_DEFINITION).unwrap_or("ninguna capa")
+            )
+        })?;
         let graph = generated.topology.graph.clone();
-        let reach = 6 * u64::from(VoronoiParams::default().cell_size);
+        // Radio de expansión de los países: ~6 provincias de distancia media.
+        let mean_cost = mean_edge_cost(&generated.topology.graph);
+        let reach = 6 * mean_cost;
         let mut scenario = procedural_scenario(graph, config.seed, config.countries, reach);
         scenario.geometry = generated.topology.geometry.clone();
         let centroids = army_view::centroids(&generated.topology.geometry);

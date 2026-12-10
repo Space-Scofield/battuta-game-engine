@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, bail, ensure};
 use engine_ui::MapMode;
 
-pub const USAGE: &str = "uso: battuta [--seed N] [--countries N] [--speed 0-5] [--mode politico|poblacion|regiones] [--demo] [--screenshot RUTA.png [--frames N]]";
+pub const USAGE: &str = "uso: battuta [--seed N] [--countries N] [--speed 0-5] [--mode politico|poblacion|regiones] [--demo] [--data DIR] [--mods-dir DIR] [--mod ID]... [--screenshot RUTA.png [--frames N]]";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -19,6 +19,12 @@ pub struct Config {
     pub mode: MapMode,
     /// Da órdenes de marcha de demostración al arrancar.
     pub demo: bool,
+    /// Directorio de datos del juego base (capa base del VFS).
+    pub data_dir: PathBuf,
+    /// Directorio que contiene los mods (`<mods_dir>/<id>/`).
+    pub mods_dir: PathBuf,
+    /// Mods activos en orden de carga (el último gana).
+    pub mods: Vec<String>,
 }
 
 impl Default for Config {
@@ -31,6 +37,9 @@ impl Default for Config {
             frames: 60,
             mode: MapMode::Political,
             demo: false,
+            data_dir: PathBuf::from("game_data"),
+            mods_dir: PathBuf::from("mods"),
+            mods: Vec::new(),
         }
     }
 }
@@ -68,6 +77,9 @@ impl Config {
                     };
                 }
                 "--demo" => config.demo = true,
+                "--data" => config.data_dir = value("--data")?.into(),
+                "--mods-dir" => config.mods_dir = value("--mods-dir")?.into(),
+                "--mod" => config.mods.push(value("--mod")?),
                 "--screenshot" => config.screenshot = Some(value("--screenshot")?.into()),
                 "--frames" => {
                     config.frames = value("--frames")?
@@ -111,6 +123,7 @@ mod tests {
         assert!(parse(&["--speed", "9"]).is_err());
         assert_eq!(parse(&["--mode", "regiones"])?.mode, MapMode::Regions);
         assert!(parse(&["--mode", "x"]).is_err());
+        assert_eq!(parse(&["--mod", "a", "--mod", "b"])?.mods, vec!["a", "b"]);
         assert!(parse(&["--seed"]).is_err());
         assert!(parse(&["--nope"]).is_err());
         Ok(())

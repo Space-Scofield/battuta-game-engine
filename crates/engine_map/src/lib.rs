@@ -9,12 +9,14 @@
 //! es dinámico (cambia con la simulación) y por tanto vive en `engine_sim`;
 //! aquí solo se guarda la topología estática.
 
+pub mod definition;
 pub mod generators;
 pub mod graph;
 pub mod hpa;
 pub mod idmap;
 pub mod path;
 
+pub use definition::{MAP_DEFINITION, MapDefinition, MapLoadError, MapSource, load_map};
 pub use graph::{MapError, ProvinceGraph, ProvinceGraphBuilder};
 pub use hpa::{HierarchicalPathfinder, PortalPolicy};
 pub use idmap::{IdMap, MapTopology, ProvinceGeometry, build_topology, centroid_distance};

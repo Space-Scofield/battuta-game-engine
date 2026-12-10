@@ -31,6 +31,8 @@ fixed = "1.31"
 rand_chacha = "0.10"
 rand_core = "0.10"
 rayon = "1.12"
+ron = "0.12"
+serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 
 [workspace.lints.rust]

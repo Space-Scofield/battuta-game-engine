@@ -1,0 +1,12 @@
+// Definición del mapa del juego base. Un mod puede sobrescribir este archivo
+// (mods/<id>/map/map.ron) o aportar una imagen de provincias:
+//   (source: Image(provinces: "map/provinces.png", region_size: 128))
+(
+    source: Voronoi(
+        width: 2048,
+        height: 1024,
+        cell_size: 32,
+        region_cells: 4,
+        warp: 8,
+    ),
+)

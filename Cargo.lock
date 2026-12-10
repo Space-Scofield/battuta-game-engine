@@ -935,6 +935,7 @@ dependencies = [
  "fixed",
  "rand_chacha",
  "rand_core",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -942,7 +943,10 @@ name = "engine_map"
 version = "0.1.0"
 dependencies = [
  "engine_core",
+ "png",
  "rayon",
+ "ron",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -2636,6 +2640,19 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+
+[[package]]
+name = "ron"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97b3fe97c18ff24299ea56f802c5693eb34266fb0bc8317f4e101debc8a3ceaf"
+dependencies = [
+ "bitflags 2.13.2",
+ "serde",
+ "serde_derive",
+ "typeid",
+ "unicode-ident",
+]
 
 [[package]]
 name = "rustc-hash"
