@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::Context as _;
-use engine_core::{CountryId, ProvinceId};
+use engine_core::{ArmyId, ProvinceId};
 use engine_map::IdMap;
 use engine_map::generators::{VoronoiParams, voronoi};
-use engine_render::{Camera2D, ProvinceVisual};
+use engine_render::{Camera2D, ProvinceVisual, UnitInstance};
 use engine_sim::{
     CommandKey, IssuerId, ScheduledCommand, SimCommand, Simulation, procedural_scenario,
 };
@@ -18,6 +18,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::WindowId;
 
+use crate::army_view::{self, ArmyMarker};
 use crate::config::Config;
 use crate::frame_clock::FrameClock;
 use crate::graphics::{FrameOutcome, Graphics};
@@ -37,6 +38,10 @@ pub struct App {
     input: InputState,
     clock: FrameClock,
     visuals: Vec<ProvinceVisual>,
+    /// Centro de cada provincia en coordenadas de mundo.
+    centroids: Vec<[f32; 2]>,
+    unit_instances: Vec<UnitInstance>,
+    army_markers: Vec<ArmyMarker>,
     rendered_mode: Option<MapMode>,
     next_seq: u32,
     gfx: Option<Graphics>,
@@ -66,7 +71,9 @@ impl App {
             voronoi(VoronoiParams::default(), config.seed).context("generando el mapa")?;
         let graph = generated.topology.graph.clone();
         let reach = 6 * u64::from(VoronoiParams::default().cell_size);
-        let scenario = procedural_scenario(graph, config.seed, config.countries, reach);
+        let mut scenario = procedural_scenario(graph, config.seed, config.countries, reach);
+        scenario.geometry = generated.topology.geometry.clone();
+        let centroids = army_view::centroids(&generated.topology.geometry);
         let sim = Simulation::new(scenario).context("creando la simulación")?;
         println!(
             "Mundo: {} provincias, {} países, semilla {} ({:?})",
@@ -82,7 +89,7 @@ impl App {
         if config.speed > 0 {
             ui.set_speed(SimSpeed::Level(config.speed));
         }
-        Ok(Self {
+        let mut app = Self {
             sim,
             id_map: generated.id_map,
             ui,
@@ -91,6 +98,9 @@ impl App {
             input: InputState::default(),
             clock: FrameClock::new(),
             visuals: Vec::new(),
+            centroids,
+            unit_instances: Vec::new(),
+            army_markers: Vec::new(),
             rendered_mode: None,
             next_seq: 0,
             gfx: None,
@@ -98,7 +108,24 @@ impl App {
             exit_after_capture: config.screenshot.is_some(),
             auto_screenshot: config.screenshot.map(|p| (p, config.frames)),
             pending_capture: None,
-        })
+        };
+        if config.demo {
+            app.demo_orders();
+        }
+        Ok(app)
+    }
+
+    /// Cada ejército marcha hacia la posición inicial del siguiente.
+    fn demo_orders(&mut self) {
+        let armies = self.sim.armies();
+        for (i, army) in armies.iter().enumerate() {
+            let target = armies[(i + 1) % armies.len()].location;
+            self.submit(SimCommand::MoveArmy {
+                army: army.id,
+                to: target,
+            });
+        }
+        self.ui.selected_army = armies.first().map(|a| a.id);
     }
 
     pub fn into_result(self) -> anyhow::Result<()> {
@@ -118,14 +145,15 @@ impl App {
         self.id_map.get(x as u32, y as u32)
     }
 
-    fn submit_transfer(&mut self, province: ProvinceId, to: Option<CountryId>) {
+    /// Programa un comando del jugador local para el próximo tick.
+    fn submit(&mut self, command: SimCommand) {
         let cmd = ScheduledCommand {
             key: CommandKey {
                 tick: self.sim.tick() + 1,
                 issuer: LOCAL_PLAYER,
                 seq: self.next_seq,
             },
-            command: SimCommand::TransferProvince { province, to },
+            command,
         };
         self.next_seq = self.next_seq.wrapping_add(1);
         if let Err(e) = self.sim.submit(cmd) {
@@ -137,11 +165,38 @@ impl App {
         }
     }
 
-    fn click(&mut self, province: Option<ProvinceId>) {
+    fn army_at_cursor(&self, viewport: [f32; 2]) -> Option<ArmyId> {
+        army_view::pick(
+            &self.army_markers,
+            &self.camera,
+            self.input.cursor?,
+            viewport,
+        )
+    }
+
+    fn left_click(&mut self, viewport: [f32; 2]) {
+        if self.ui.tool == Tool::Select
+            && let Some(army) = self.army_at_cursor(viewport)
+        {
+            self.ui.selected_army = Some(army);
+            return;
+        }
+        let province = self.province_at_cursor(viewport);
         match (self.ui.tool, province) {
-            (Tool::Select, p) => self.ui.selected = p,
-            (Tool::Paint(to), Some(p)) => self.submit_transfer(p, to),
+            (Tool::Select, p) => {
+                self.ui.selected = p;
+                self.ui.selected_army = None;
+            }
+            (Tool::Paint(to), Some(province)) => {
+                self.submit(SimCommand::TransferProvince { province, to });
+            }
             (Tool::Paint(_), None) => {}
+        }
+    }
+
+    fn right_click(&mut self, viewport: [f32; 2]) {
+        if let (Some(army), Some(to)) = (self.ui.selected_army, self.province_at_cursor(viewport)) {
+            self.submit(SimCommand::MoveArmy { army, to });
         }
     }
 
@@ -167,6 +222,7 @@ impl App {
             }
             KeyCode::Escape => {
                 self.ui.selected = None;
+                self.ui.selected_army = None;
                 self.ui.tool = Tool::Select;
             }
             _ => {}
@@ -221,7 +277,17 @@ impl App {
                     let hash = self.sim.state_hash();
                     self.ui.last_hash = Some((self.sim.tick(), hash));
                 }
-                UiAction::Transfer { province, to } => self.submit_transfer(province, to),
+                UiAction::Transfer { province, to } => {
+                    self.submit(SimCommand::TransferProvince { province, to });
+                }
+                UiAction::SpawnArmy { owner, province } => {
+                    self.submit(SimCommand::SpawnArmy {
+                        owner,
+                        province,
+                        men: 10_000,
+                    });
+                }
+                UiAction::MoveArmy { army, to } => self.submit(SimCommand::MoveArmy { army, to }),
             }
         }
 
@@ -235,8 +301,23 @@ impl App {
             }
         }
 
-        // 6. Render.
+        // 6. Ejércitos, interpolados entre ticks.
+        army_view::build(
+            &self.sim,
+            &self.centroids,
+            &self.camera,
+            self.clock.alpha(),
+            self.ui.selected_army,
+            &mut self.unit_instances,
+            &mut self.army_markers,
+        );
+
+        // 7. Render.
         let Some(gfx) = self.gfx.as_mut() else { return };
+        gfx.units
+            .update(&gfx.gpu.device, &gfx.gpu.queue, &self.unit_instances);
+        gfx.units
+            .prepare(&gfx.gpu.queue, &self.camera, gfx.gpu.size());
         gfx.map
             .set_highlight(self.ui.hovered.map(|p| p.0), self.ui.selected.map(|p| p.0));
         gfx.map
@@ -315,17 +396,19 @@ impl ApplicationHandler for App {
                             start: pos,
                             last: pos,
                             moved: false,
-                            can_click: button == MouseButton::Left,
+                            button,
                         });
                     }
                 }
                 ElementState::Released => {
                     if let Some(drag) = self.input.drag.take()
-                        && drag.can_click
                         && !drag.moved
                     {
-                        let province = self.province_at_cursor(viewport);
-                        self.click(province);
+                        match drag.button {
+                            MouseButton::Left => self.left_click(viewport),
+                            MouseButton::Right => self.right_click(viewport),
+                            _ => {}
+                        }
                     }
                 }
                 ElementState::Pressed => {}

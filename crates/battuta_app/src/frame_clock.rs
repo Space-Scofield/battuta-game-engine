@@ -62,6 +62,12 @@ impl FrameClock {
     pub fn fps(&self) -> f32 {
         self.fps
     }
+
+    /// Fracción `[0, 1)` del siguiente tick ya transcurrida: se usa para
+    /// interpolar visualmente entre el estado actual y el siguiente.
+    pub fn alpha(&self) -> f32 {
+        self.accumulator as f32
+    }
 }
 
 #[cfg(test)]

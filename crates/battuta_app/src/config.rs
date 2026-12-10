@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, bail, ensure};
 use engine_ui::MapMode;
 
-pub const USAGE: &str = "uso: battuta [--seed N] [--countries N] [--speed 0-5] [--mode politico|poblacion|regiones] [--screenshot RUTA.png [--frames N]]";
+pub const USAGE: &str = "uso: battuta [--seed N] [--countries N] [--speed 0-5] [--mode politico|poblacion|regiones] [--demo] [--screenshot RUTA.png [--frames N]]";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -17,6 +17,8 @@ pub struct Config {
     pub screenshot: Option<PathBuf>,
     pub frames: u32,
     pub mode: MapMode,
+    /// Da órdenes de marcha de demostración al arrancar.
+    pub demo: bool,
 }
 
 impl Default for Config {
@@ -28,6 +30,7 @@ impl Default for Config {
             screenshot: None,
             frames: 60,
             mode: MapMode::Political,
+            demo: false,
         }
     }
 }
@@ -64,6 +67,7 @@ impl Config {
                         other => bail!("modo de mapa desconocido: {other}"),
                     };
                 }
+                "--demo" => config.demo = true,
                 "--screenshot" => config.screenshot = Some(value("--screenshot")?.into()),
                 "--frames" => {
                     config.frames = value("--frames")?

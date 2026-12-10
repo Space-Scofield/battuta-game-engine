@@ -1,6 +1,6 @@
 //! Estado de la interfaz y acciones que produce.
 
-use engine_core::{CountryId, ProvinceId, StateHash, TICKS_PER_DAY};
+use engine_core::{ArmyId, CountryId, ProvinceId, StateHash, TICKS_PER_DAY};
 
 use crate::map_modes::MapMode;
 
@@ -48,6 +48,13 @@ pub enum UiAction {
         province: ProvinceId,
         to: Option<CountryId>,
     },
+    /// Crear un ejército en una provincia.
+    SpawnArmy {
+        owner: CountryId,
+        province: ProvinceId,
+    },
+    /// Ordenar a un ejército marchar (destino = ubicación actual: detenerse).
+    MoveArmy { army: ArmyId, to: ProvinceId },
 }
 
 /// Estado persistente de la interfaz.
@@ -60,6 +67,7 @@ pub struct UiState {
     pub tool: Tool,
     pub hovered: Option<ProvinceId>,
     pub selected: Option<ProvinceId>,
+    pub selected_army: Option<ArmyId>,
     /// País elegido en el inspector como destino de transferencias.
     pub transfer_target: Option<CountryId>,
     pub last_hash: Option<(u64, StateHash)>,
@@ -75,6 +83,7 @@ impl Default for UiState {
             tool: Tool::Select,
             hovered: None,
             selected: None,
+            selected_army: None,
             transfer_target: Some(CountryId(0)),
             last_hash: None,
             actions: Vec::new(),

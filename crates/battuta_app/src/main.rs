@@ -4,7 +4,8 @@
 //! battuta [--seed N] [--countries N] [--speed 0-5] [--screenshot RUTA.png [--frames N]]
 //! ```
 //!
-//! Controles: arrastrar (cualquier botón) o WASD/flechas para mover la cámara,
+//! Controles: clic derecho con un ejército seleccionado para moverlo;
+//! arrastrar (cualquier botón) o WASD/flechas para mover la cámara,
 //! rueda para zoom, clic para seleccionar, espacio para pausar, 1-5 para la
 //! velocidad, F1-F3 para los modos de mapa, F12 para capturar, Esc para
 //! deseleccionar.
@@ -15,6 +16,7 @@
 )]
 
 mod app;
+mod army_view;
 mod config;
 mod frame_clock;
 mod graphics;

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use engine_map::IdMap;
-use engine_render::{GpuContext, MapRenderer, OffscreenTarget, wgpu};
+use engine_render::{GpuContext, MapRenderer, OffscreenTarget, UnitRenderer, wgpu};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
@@ -20,6 +20,7 @@ pub struct Graphics {
     pub window: Arc<Window>,
     pub gpu: GpuContext,
     pub map: MapRenderer,
+    pub units: UnitRenderer,
     pub egui_ctx: egui::Context,
     pub egui_state: egui_winit::State,
     pub egui_renderer: egui_wgpu::Renderer,
@@ -65,6 +66,8 @@ impl Graphics {
             province_count,
         );
 
+        let units = UnitRenderer::new(&gpu.device, gpu.config.format);
+
         let egui_ctx = egui::Context::default();
         let egui_state = egui_winit::State::new(
             egui_ctx.clone(),
@@ -84,6 +87,7 @@ impl Graphics {
             window,
             gpu,
             map,
+            units,
             egui_ctx,
             egui_state,
             egui_renderer,
@@ -179,6 +183,7 @@ impl Graphics {
                     })
                     .forget_lifetime();
                 self.map.render(&mut pass);
+                self.units.render(&mut pass);
                 self.egui_renderer.render(&mut pass, &primitives, &screen);
             }
             queue.submit(egui_cmds.into_iter().chain([encoder.finish()]));

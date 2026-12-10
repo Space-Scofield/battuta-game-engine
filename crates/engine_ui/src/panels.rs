@@ -1,8 +1,8 @@
 //! Paneles de la interfaz.
 
 use egui::{Color32, RichText, Ui};
-use engine_core::{CountryId, Fixed, ProvinceId};
-use engine_sim::Simulation;
+use engine_core::{CountryId, Fixed, ProvinceId, TICKS_PER_DAY};
+use engine_sim::{ArmySnapshot, Simulation};
 
 use crate::colors::{UNOWNED, country_color};
 use crate::map_modes::MapMode;
@@ -107,6 +107,10 @@ fn inspector(ui: &mut Ui, state: &mut UiState, sim: &Simulation, stats: &FrameSt
         .default_size(270.0)
         .show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
+                if let Some(army) = state.selected_army.and_then(|id| sim.army(id)) {
+                    army_details(ui, state, sim, &army);
+                    ui.separator();
+                }
                 ui.heading("Provincia");
                 let shown = state.selected.or(state.hovered);
                 match shown.and_then(|id| sim.province(id)) {
@@ -234,10 +238,80 @@ fn province_details(ui: &mut Ui, state: &mut UiState, sim: &Simulation, id: Prov
                 });
             }
         });
+        if let Some(owner) = state.transfer_target
+            && ui
+                .button(format!("Crear ejército de {}", country_label(Some(owner))))
+                .clicked()
+        {
+            state.actions.push(UiAction::SpawnArmy {
+                owner,
+                province: id,
+            });
+        }
         if ui.small_button("Deseleccionar").clicked() {
             state.selected = None;
         }
     }
+}
+
+/// Coste de viaje pendiente de un ejército (puntos), recorriendo su ruta.
+fn remaining_cost(sim: &Simulation, army: &ArmySnapshot) -> u64 {
+    let route = sim.army_route(army.id);
+    let mut from = army.location;
+    let mut total = 0_u64;
+    for &p in route {
+        total += u64::from(sim.map().edge_cost(from, p).unwrap_or(0));
+        from = p;
+    }
+    total.saturating_sub(u64::from(army.progress))
+}
+
+fn army_details(ui: &mut Ui, state: &mut UiState, sim: &Simulation, army: &ArmySnapshot) {
+    ui.heading(format!("Ejército {}", army.id.0));
+    egui::Grid::new("army").num_columns(2).show(ui, |ui| {
+        ui.label("País");
+        ui.horizontal(|ui| {
+            ui.label(swatch(country_color(army.owner.0)));
+            ui.label(country_label(Some(army.owner)));
+        });
+        ui.end_row();
+        ui.label("Efectivos");
+        ui.monospace(thousands(army.men));
+        ui.end_row();
+        ui.label("Ubicación");
+        ui.monospace(army.location.0.to_string());
+        ui.end_row();
+        ui.label("Destino");
+        match army.destination {
+            Some(d) => {
+                let ticks = remaining_cost(sim, army).div_ceil(u64::from(army.speed.max(1)));
+                ui.monospace(format!(
+                    "{} (≈{:.1} días)",
+                    d.0,
+                    ticks as f64 / TICKS_PER_DAY as f64
+                ));
+            }
+            None => {
+                ui.label(RichText::new("En espera").weak());
+            }
+        }
+        ui.end_row();
+    });
+    ui.label(RichText::new("Clic derecho en el mapa: mover").weak());
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(army.destination.is_some(), egui::Button::new("Detener"))
+            .clicked()
+        {
+            state.actions.push(UiAction::MoveArmy {
+                army: army.id,
+                to: army.location,
+            });
+        }
+        if ui.small_button("Deseleccionar").clicked() {
+            state.selected_army = None;
+        }
+    });
 }
 
 #[cfg(test)]

@@ -21,8 +21,7 @@ pub struct Drag {
     pub start: [f32; 2],
     pub last: [f32; 2],
     pub moved: bool,
-    /// Solo el botón izquierdo puede producir un clic al soltar.
-    pub can_click: bool,
+    pub button: winit::event::MouseButton,
 }
 
 impl InputState {
