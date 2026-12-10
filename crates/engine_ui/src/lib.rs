@@ -17,4 +17,4 @@ pub mod state;
 
 pub use map_modes::{MapMode, build_visuals};
 pub use panels::draw;
-pub use state::{FrameStats, SimSpeed, Tool, UiAction, UiState};
+pub use state::{AvSettings, FrameStats, SimSpeed, Tool, UiAction, UiState};

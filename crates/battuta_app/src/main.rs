@@ -18,6 +18,7 @@
 mod app;
 mod army_view;
 mod config;
+mod effects;
 mod frame_clock;
 mod graphics;
 mod input;

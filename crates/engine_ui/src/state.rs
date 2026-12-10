@@ -55,6 +55,37 @@ pub enum UiAction {
     },
     /// Ordenar a un ejército marchar (destino = ubicación actual: detenerse).
     MoveArmy { army: ArmyId, to: ProvinceId },
+    /// Saltar a la siguiente pista de música.
+    SkipTrack,
+}
+
+/// Ajustes de audio y efectos visuales que controla el jugador. La UI solo
+/// los edita; la aplicación los sincroniza con el motor de audio y la capa
+/// de partículas.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AvSettings {
+    /// Volúmenes lineales en `[0, 1]`.
+    pub master: f32,
+    pub music: f32,
+    pub sfx: f32,
+    pub muted: bool,
+    /// Fuerza la música de guerra (depuración: aún no hay guerras).
+    pub war_mood: bool,
+    /// Partículas del mapa (combate, humo, estelas).
+    pub vfx: bool,
+}
+
+impl Default for AvSettings {
+    fn default() -> Self {
+        Self {
+            master: 0.8,
+            music: 0.6,
+            sfx: 0.8,
+            muted: false,
+            war_mood: false,
+            vfx: true,
+        }
+    }
 }
 
 /// Estado persistente de la interfaz.
@@ -68,6 +99,7 @@ pub struct UiState {
     pub hovered: Option<ProvinceId>,
     pub selected: Option<ProvinceId>,
     pub selected_army: Option<ArmyId>,
+    pub av: AvSettings,
     /// País elegido en el inspector como destino de transferencias.
     pub transfer_target: Option<CountryId>,
     pub last_hash: Option<(u64, StateHash)>,
@@ -84,6 +116,7 @@ impl Default for UiState {
             hovered: None,
             selected: None,
             selected_army: None,
+            av: AvSettings::default(),
             transfer_target: Some(CountryId(0)),
             last_hash: None,
             actions: Vec::new(),
@@ -113,7 +146,7 @@ impl UiState {
 }
 
 /// Métricas del frame que muestra el panel de debug.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct FrameStats {
     pub fps: f32,
     pub frame_ms: f32,
@@ -123,6 +156,12 @@ pub struct FrameStats {
     pub zoom: f32,
     /// Frames que no se pudieron presentar (ventana oculta, timeout…).
     pub skipped_frames: u64,
+    pub particles: usize,
+    pub particle_cap: usize,
+    /// Pista que suena (texto para la UI).
+    pub now_playing: String,
+    /// Motivo del modo silencioso, si no hay salida de audio.
+    pub audio_note: Option<String>,
 }
 
 #[cfg(test)]

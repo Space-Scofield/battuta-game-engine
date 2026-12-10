@@ -90,6 +90,9 @@ fn top_bar(ui: &mut Ui, state: &mut UiState, sim: &Simulation, stats: &FrameStat
                 };
             }
 
+            ui.separator();
+            audio_menu(ui, state, stats);
+
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     RichText::new(format!("{:.0} FPS · {:.1} ms", stats.fps, stats.frame_ms))
@@ -98,6 +101,42 @@ fn top_bar(ui: &mut Ui, state: &mut UiState, sim: &Simulation, stats: &FrameStat
                 );
             });
         });
+    });
+}
+
+fn audio_menu(ui: &mut Ui, state: &mut UiState, stats: &FrameStats) {
+    let icon = if state.av.muted {
+        "🔇 Audio"
+    } else {
+        "🔊 Audio"
+    };
+    ui.menu_button(icon, |ui| {
+        let av = &mut state.av;
+        ui.add(egui::Slider::new(&mut av.master, 0.0..=1.0).text("Maestro"));
+        ui.add(egui::Slider::new(&mut av.music, 0.0..=1.0).text("Música"));
+        ui.add(egui::Slider::new(&mut av.sfx, 0.0..=1.0).text("Efectos"));
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut av.muted, "Silenciar");
+            if ui.button("Saltar pista ⏭").clicked() {
+                state.actions.push(UiAction::SkipTrack);
+            }
+        });
+        ui.label(RichText::new(format!("Sonando: {}", stats.now_playing)).weak());
+        if let Some(note) = &stats.audio_note {
+            ui.label(RichText::new(format!("Sin salida de audio: {note}")).weak());
+        }
+        ui.separator();
+        let av = &mut state.av;
+        ui.checkbox(&mut av.war_mood, "Música de guerra")
+            .on_hover_text("Depuración: fuerza el contexto bélico (aún no hay guerras)");
+        ui.checkbox(&mut av.vfx, "Efectos visuales");
+        ui.label(
+            RichText::new(format!(
+                "Partículas: {} / {}",
+                stats.particles, stats.particle_cap
+            ))
+            .weak(),
+        );
     });
 }
 

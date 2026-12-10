@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, bail, ensure};
 use engine_ui::MapMode;
 
-pub const USAGE: &str = "uso: battuta [--seed N] [--countries N] [--speed 0-5] [--mode politico|poblacion|regiones] [--demo] [--data DIR] [--mods-dir DIR] [--mod ID]... [--screenshot RUTA.png [--frames N]]";
+pub const USAGE: &str = "uso: battuta [--seed N] [--countries N] [--speed 0-5] [--mode politico|poblacion|regiones] [--demo] [--data DIR] [--mods-dir DIR] [--mod ID]... [--no-audio] [--screenshot RUTA.png [--frames N]]";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -25,6 +25,8 @@ pub struct Config {
     pub mods_dir: PathBuf,
     /// Mods activos en orden de carga (el último gana).
     pub mods: Vec<String>,
+    /// Abrir el dispositivo de audio (desactivado siempre en modo captura).
+    pub audio: bool,
 }
 
 impl Default for Config {
@@ -40,6 +42,7 @@ impl Default for Config {
             data_dir: PathBuf::from("game_data"),
             mods_dir: PathBuf::from("mods"),
             mods: Vec::new(),
+            audio: true,
         }
     }
 }
@@ -77,6 +80,7 @@ impl Config {
                     };
                 }
                 "--demo" => config.demo = true,
+                "--no-audio" => config.audio = false,
                 "--data" => config.data_dir = value("--data")?.into(),
                 "--mods-dir" => config.mods_dir = value("--mods-dir")?.into(),
                 "--mod" => config.mods.push(value("--mod")?),

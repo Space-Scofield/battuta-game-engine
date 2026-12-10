@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::Context as _;
+use engine_audio::{AudioEngine, AudioSettings, Mood, Sfx};
 use engine_core::{ArmyId, ProvinceId, VirtualFs};
 use engine_map::IdMap;
 use engine_map::{MAP_DEFINITION, ProvinceGraph, load_map};
@@ -11,7 +12,9 @@ use engine_render::{Camera2D, ProvinceVisual, UnitInstance};
 use engine_sim::{
     CommandKey, IssuerId, ScheduledCommand, SimCommand, Simulation, procedural_scenario,
 };
-use engine_ui::{FrameStats, MapMode, SimSpeed, Tool, UiAction, UiState, build_visuals};
+use engine_ui::{
+    AvSettings, FrameStats, MapMode, SimSpeed, Tool, UiAction, UiState, build_visuals,
+};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
@@ -20,6 +23,7 @@ use winit::window::WindowId;
 
 use crate::army_view::{self, ArmyMarker};
 use crate::config::Config;
+use crate::effects::MapEffects;
 use crate::frame_clock::FrameClock;
 use crate::graphics::{FrameOutcome, Graphics};
 use crate::input::{CLICK_SLOP, Drag, InputState};
@@ -42,6 +46,8 @@ pub struct App {
     centroids: Vec<[f32; 2]>,
     unit_instances: Vec<UnitInstance>,
     army_markers: Vec<ArmyMarker>,
+    audio: AudioEngine,
+    effects: MapEffects,
     rendered_mode: Option<MapMode>,
     next_seq: u32,
     gfx: Option<Graphics>,
@@ -100,6 +106,32 @@ impl App {
             config.seed,
             start.elapsed()
         );
+        // El audio nunca suena en modo captura (headless).
+        let audio = AudioEngine::new(&vfs, config.audio && config.screenshot.is_none());
+        let st = audio.status();
+        println!(
+            "Audio: {} · efectos de archivo {}/{} · música paz {}{} / guerra {}{}",
+            st.silent_reason
+                .as_deref()
+                .map_or("salida activa".to_owned(), |r| format!("silencioso ({r})")),
+            st.sfx_from_files,
+            Sfx::ALL.len(),
+            st.music_tracks[0],
+            if st.synthesized_music[0] {
+                " (sintetizada)"
+            } else {
+                ""
+            },
+            st.music_tracks[1],
+            if st.synthesized_music[1] {
+                " (sintetizada)"
+            } else {
+                ""
+            },
+        );
+        for warning in &st.warnings {
+            eprintln!("audio: {warning}");
+        }
         let mut ui = UiState {
             map_mode: config.mode,
             ..UiState::default()
@@ -111,7 +143,6 @@ impl App {
             sim,
             id_map: generated.id_map,
             ui,
-            stats: FrameStats::default(),
             camera: Camera2D::default(),
             input: InputState::default(),
             clock: FrameClock::new(),
@@ -119,6 +150,12 @@ impl App {
             centroids,
             unit_instances: Vec::new(),
             army_markers: Vec::new(),
+            stats: FrameStats {
+                audio_note: audio.status().silent_reason.clone(),
+                ..FrameStats::default()
+            },
+            audio,
+            effects: MapEffects::default(),
             rendered_mode: None,
             next_seq: 0,
             gfx: None,
@@ -133,10 +170,22 @@ impl App {
         Ok(app)
     }
 
-    /// Cada ejército marcha hacia la posición inicial del siguiente.
+    /// Cada ejército marcha hacia la posición inicial del siguiente, salvo
+    /// el segundo, que se queda y recibe a un ejército de otro país encima
+    /// (punto de contacto para los efectos de combate).
     fn demo_orders(&mut self) {
         let armies = self.sim.armies();
+        if let [_, holder, other, ..] = armies.as_slice() {
+            self.submit(SimCommand::SpawnArmy {
+                owner: other.owner,
+                province: holder.location,
+                men: 5_000,
+            });
+        }
         for (i, army) in armies.iter().enumerate() {
+            if i == 1 {
+                continue;
+            }
             let target = armies[(i + 1) % armies.len()].location;
             self.submit(SimCommand::MoveArmy {
                 army: army.id,
@@ -197,6 +246,7 @@ impl App {
             && let Some(army) = self.army_at_cursor(viewport)
         {
             self.ui.selected_army = Some(army);
+            self.audio.play(Sfx::UiClick);
             return;
         }
         let province = self.province_at_cursor(viewport);
@@ -204,6 +254,9 @@ impl App {
             (Tool::Select, p) => {
                 self.ui.selected = p;
                 self.ui.selected_army = None;
+                if p.is_some() {
+                    self.audio.play(Sfx::UiClick);
+                }
             }
             (Tool::Paint(to), Some(province)) => {
                 self.submit(SimCommand::TransferProvince { province, to });
@@ -215,7 +268,40 @@ impl App {
     fn right_click(&mut self, viewport: [f32; 2]) {
         if let (Some(army), Some(to)) = (self.ui.selected_army, self.province_at_cursor(viewport)) {
             self.submit(SimCommand::MoveArmy { army, to });
+            self.audio.play(Sfx::OrderMove);
         }
+    }
+
+    /// Lleva los ajustes de la UI al motor de audio y lo avanza un frame.
+    fn sync_audio(&mut self, dt: f64) {
+        let AvSettings {
+            master,
+            music,
+            sfx,
+            muted,
+            war_mood,
+            ..
+        } = self.ui.av;
+        self.audio.set_settings(AudioSettings {
+            master,
+            music,
+            sfx,
+            muted,
+        });
+        let mood = if war_mood { Mood::War } else { Mood::Peace };
+        if self.audio.set_mood(mood) {
+            self.audio.play(if war_mood {
+                Sfx::WarDeclared
+            } else {
+                Sfx::PeaceTreaty
+            });
+        }
+        self.audio.update(dt);
+        self.stats.now_playing = match self.audio.now_playing() {
+            Some((Mood::Peace, i)) => format!("paz #{}", i + 1),
+            Some((Mood::War, i)) => format!("guerra #{}", i + 1),
+            None => "nada".to_owned(),
+        };
     }
 
     fn handle_key(&mut self, key: KeyCode, pressed: bool) {
@@ -305,9 +391,16 @@ impl App {
                         men: 10_000,
                     });
                 }
-                UiAction::MoveArmy { army, to } => self.submit(SimCommand::MoveArmy { army, to }),
+                UiAction::MoveArmy { army, to } => {
+                    self.submit(SimCommand::MoveArmy { army, to });
+                    self.audio.play(Sfx::OrderMove);
+                    continue;
+                }
+                UiAction::SkipTrack => self.audio.skip_track(),
             }
+            self.audio.play(Sfx::UiClick);
         }
+        self.sync_audio(dt.as_secs_f64());
 
         // 5. Datos visuales del mapa: solo si avanzó la simulación o cambió el modo.
         if ticks > 0 || self.rendered_mode != Some(self.ui.map_mode) {
@@ -330,8 +423,27 @@ impl App {
             &mut self.army_markers,
         );
 
-        // 7. Render.
+        // 7. Efectos visuales (tiempo real del frame, no de simulación).
+        // Los contactos solo cambian con la simulación, pero un comando en
+        // pausa también avanza un tick: recalcular es barato (pocos ejércitos).
+        self.effects.refresh_sites(&self.sim);
+        self.effects.update(
+            dt.as_secs_f32(),
+            self.ui.av.vfx,
+            &self.army_markers,
+            &self.centroids,
+            &self.camera,
+            viewport,
+        );
+        self.stats.particles = self.effects.layer.len();
+        self.stats.particle_cap = self.effects.layer.max();
+
+        // 8. Render.
         let Some(gfx) = self.gfx.as_mut() else { return };
+        gfx.vfx
+            .update(&gfx.gpu.device, &gfx.gpu.queue, &self.effects.instances);
+        gfx.vfx
+            .prepare(&gfx.gpu.queue, &self.camera, gfx.gpu.size());
         gfx.units
             .update(&gfx.gpu.device, &gfx.gpu.queue, &self.unit_instances);
         gfx.units

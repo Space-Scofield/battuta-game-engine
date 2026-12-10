@@ -26,6 +26,10 @@ pub const PICK_RADIUS_PX: f32 = 12.0;
 pub struct ArmyMarker {
     pub id: ArmyId,
     pub world: [f32; 2],
+    /// Color del país dueño (para estelas y efectos).
+    pub rgb: [u8; 3],
+    /// `true` si está en marcha (deja estela).
+    pub moving: bool,
 }
 
 /// Centros de provincia en coordenadas de mundo (centro del píxel).
@@ -84,9 +88,13 @@ pub fn build(
             world[0] += offset;
             *index += 1;
         }
-        markers.push(ArmyMarker { id: army.id, world });
-
         let color = country_color(army.owner.0);
+        markers.push(ArmyMarker {
+            id: army.id,
+            world,
+            rgb: color,
+            moving: army.destination.is_some(),
+        });
         if Some(army.id) == selected {
             // Ruta pendiente bajo el marcador.
             let route = sim.army_route(army.id);
@@ -179,10 +187,14 @@ mod tests {
             ArmyMarker {
                 id: ArmyId(1),
                 world: [0.0, 0.0],
+                rgb: [0; 3],
+                moving: false,
             },
             ArmyMarker {
                 id: ArmyId(2),
                 world: [8.0, 0.0],
+                rgb: [0; 3],
+                moving: false,
             },
         ];
         assert_eq!(pick(&markers, &cam, [57.0, 50.0], vp), Some(ArmyId(2)));

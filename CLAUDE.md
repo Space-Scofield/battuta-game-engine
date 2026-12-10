@@ -34,6 +34,7 @@ El proyecto se organiza como un Cargo Workspace modular para acelerar los tiempo
 │   ├── engine_map/         # Gestión de topología, grafos de provincias, pathfinding HPA*
 │   ├── engine_render/      # Renderizado en wgpu, shaders de mapa, cámara, instancing
 │   ├── engine_ui/          # Interfaz de usuario y herramientas de debug en egui
+│   ├── engine_audio/       # Música contextual con crossfade y efectos con cooldown (kira)
 │   ├── engine_script/      # Integración con Lua/Rhai y cargador de archivos RON/TOML
 │   └── battuta_app/        # Binario `battuta`: ventana winit, bucle principal, integración de capas
 └── game_data/              # Datos del juego (mapas, eventos, definiciones) - Data-Driven
