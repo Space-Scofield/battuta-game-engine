@@ -20,10 +20,12 @@
 )]
 
 pub mod camera;
+pub mod capture;
 pub mod gpu;
 pub mod map;
 
 pub use camera::Camera2D;
+pub use capture::{CaptureError, OffscreenTarget};
 pub use gpu::{FrameError, GpuContext, GpuError};
 pub use map::{MapRenderer, MapStyle, ProvinceVisual};
 
