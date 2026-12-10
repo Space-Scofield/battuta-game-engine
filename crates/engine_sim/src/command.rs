@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use bevy_ecs::resource::Resource;
-use engine_core::{CountryId, ProvinceId, StableHash, StateHasher};
+use engine_core::{ArmyId, CountryId, ProvinceId, StableHash, StateHasher};
 use thiserror::Error;
 
 /// Emisor de un comando (jugador humano o IA).
@@ -32,6 +32,14 @@ pub enum SimCommand {
         province: ProvinceId,
         to: Option<CountryId>,
     },
+    /// Crea un ejército (herramienta de debug / guion).
+    SpawnArmy {
+        owner: CountryId,
+        province: ProvinceId,
+        men: i64,
+    },
+    /// Ordena a un ejército marchar hacia una provincia.
+    MoveArmy { army: ArmyId, to: ProvinceId },
 }
 
 impl StableHash for SimCommand {
@@ -40,6 +48,21 @@ impl StableHash for SimCommand {
             Self::TransferProvince { province, to } => {
                 0_u8.stable_hash(h);
                 province.stable_hash(h);
+                to.stable_hash(h);
+            }
+            Self::SpawnArmy {
+                owner,
+                province,
+                men,
+            } => {
+                1_u8.stable_hash(h);
+                owner.stable_hash(h);
+                province.stable_hash(h);
+                men.stable_hash(h);
+            }
+            Self::MoveArmy { army, to } => {
+                2_u8.stable_hash(h);
+                army.stable_hash(h);
                 to.stable_hash(h);
             }
         }
@@ -63,6 +86,8 @@ pub enum CommandError {
     UnknownProvince(ProvinceId),
     #[error("país desconocido: {0}")]
     UnknownCountry(CountryId),
+    #[error("los efectivos deben ser positivos: {0}")]
+    InvalidStrength(i64),
 }
 
 /// Cola determinista de comandos pendientes.

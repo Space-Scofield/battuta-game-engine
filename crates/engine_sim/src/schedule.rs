@@ -3,6 +3,7 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{LogLevel, ScheduleBuildSettings};
 
+use crate::military::{self, ArmyArrived, ArmyMoved};
 use crate::resources::{ProvinceOwnerChanged, SimulationClock};
 use crate::systems;
 
@@ -61,7 +62,13 @@ pub fn build_schedule() -> Schedule {
             .in_set(SimPhase::Economy)
             .after(systems::collect_taxes_system)
             .run_if(on_new_month),
-        systems::update_messages_system::<ProvinceOwnerChanged>.in_set(SimPhase::Cleanup),
+        military::advance_armies_system.in_set(SimPhase::Movement),
+        (
+            systems::update_messages_system::<ProvinceOwnerChanged>,
+            systems::update_messages_system::<ArmyMoved>,
+            systems::update_messages_system::<ArmyArrived>,
+        )
+            .in_set(SimPhase::Cleanup),
     ));
     schedule
 }

@@ -51,3 +51,7 @@ dense_id!(
     /// País (nivel 2): entidad diplomática y fiscal.
     CountryId
 );
+dense_id!(
+    /// Ejército. Los ids se asignan en orden creciente y no se reutilizan.
+    ArmyId
+);

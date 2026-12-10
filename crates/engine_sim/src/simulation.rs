@@ -3,7 +3,9 @@
 use bevy_ecs::message::Messages;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleBuildError;
-use engine_core::{CountryId, DeterministicRng, Fixed, ProvinceId, SimulationClock, StateHash};
+use engine_core::{
+    ArmyId, CountryId, DeterministicRng, Fixed, ProvinceId, SimulationClock, StateHash,
+};
 use engine_map::ProvinceGraph;
 use thiserror::Error;
 
@@ -12,6 +14,10 @@ use crate::components::{
     Country, GrowthRate, Population, Province, ProvinceCount, ProvinceOwner, Treasury,
 };
 use crate::hash::world_state_hash;
+use crate::military::{
+    self, ArmyArrived, ArmyIndex, ArmyMoved, ArmyOwner, Location, Movement, NextArmyId, Speed,
+    Strength, WorldPathfinder,
+};
 use crate::resources::{
     CountryIndex, EconomyRules, ProvinceIndex, ProvinceOwnerChanged, WorldMapGraph,
 };
@@ -25,6 +31,23 @@ pub struct ProvinceSnapshot {
     pub owner: Option<CountryId>,
     pub population: i64,
     pub growth_rate: Fixed,
+}
+
+/// Vista de solo lectura de un ejército.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArmySnapshot {
+    pub id: ArmyId,
+    pub owner: CountryId,
+    pub location: ProvinceId,
+    pub men: i64,
+    /// Puntos de viaje por tick.
+    pub speed: u32,
+    /// Provincia hacia la que avanza, si está en marcha.
+    pub next_step: Option<ProvinceId>,
+    /// Puntos acumulados hacia `next_step` (de `step_cost`).
+    pub progress: u32,
+    pub step_cost: u32,
+    pub destination: Option<ProvinceId>,
 }
 
 /// Vista de solo lectura de un país.
@@ -103,11 +126,19 @@ impl Simulation {
         world.insert_resource(SimulationClock::new(scenario.start_year));
         world.insert_resource(DeterministicRng::from_u64(scenario.seed));
         world.insert_resource(EconomyRules::default());
+        world.insert_resource(WorldPathfinder::new(&scenario.map, scenario.geometry));
         world.insert_resource(WorldMapGraph(scenario.map));
         world.insert_resource(ProvinceIndex(provinces));
         world.insert_resource(CountryIndex(countries));
         world.insert_resource(CommandQueue::default());
         world.init_resource::<Messages<ProvinceOwnerChanged>>();
+        world.init_resource::<Messages<ArmyMoved>>();
+        world.init_resource::<Messages<ArmyArrived>>();
+        world.init_resource::<ArmyIndex>();
+        world.init_resource::<NextArmyId>();
+        for a in &scenario.armies {
+            military::spawn_army(&mut world, a.owner, a.province, a.men);
+        }
 
         let mut schedule = build_schedule();
         schedule.initialize(&mut world)?;
@@ -148,22 +179,86 @@ impl Simulation {
         }
         match cmd.command {
             SimCommand::TransferProvince { province, to } => {
-                if self
-                    .world
-                    .resource::<ProvinceIndex>()
-                    .get(province)
-                    .is_none()
-                {
-                    return Err(CommandError::UnknownProvince(province));
-                }
-                if let Some(c) = to
-                    && self.world.resource::<CountryIndex>().get(c).is_none()
-                {
-                    return Err(CommandError::UnknownCountry(c));
+                self.check_province(province)?;
+                if let Some(c) = to {
+                    self.check_country(c)?;
                 }
             }
+            SimCommand::SpawnArmy {
+                owner,
+                province,
+                men,
+            } => {
+                self.check_province(province)?;
+                self.check_country(owner)?;
+                if men <= 0 {
+                    return Err(CommandError::InvalidStrength(men));
+                }
+            }
+            // La existencia del ejército se comprueba al ejecutar: puede
+            // crearse en un comando anterior del mismo tick.
+            SimCommand::MoveArmy { to, .. } => self.check_province(to)?,
         }
         self.world.resource_mut::<CommandQueue>().insert(cmd)
+    }
+
+    fn check_province(&self, p: ProvinceId) -> Result<(), CommandError> {
+        match self.world.resource::<ProvinceIndex>().get(p) {
+            Some(_) => Ok(()),
+            None => Err(CommandError::UnknownProvince(p)),
+        }
+    }
+
+    fn check_country(&self, c: CountryId) -> Result<(), CommandError> {
+        match self.world.resource::<CountryIndex>().get(c) {
+            Some(_) => Ok(()),
+            None => Err(CommandError::UnknownCountry(c)),
+        }
+    }
+
+    /// Ejércitos existentes, ordenados por id.
+    #[must_use]
+    pub fn armies(&self) -> Vec<ArmySnapshot> {
+        self.world
+            .resource::<ArmyIndex>()
+            .0
+            .keys()
+            .filter_map(|&id| self.army(id))
+            .collect()
+    }
+
+    /// Estado actual de un ejército.
+    #[must_use]
+    pub fn army(&self, id: ArmyId) -> Option<ArmySnapshot> {
+        let &e = self.world.resource::<ArmyIndex>().0.get(&id)?;
+        let w = &self.world;
+        let location = w.get::<Location>(e)?.0;
+        let movement = w.get::<Movement>(e)?;
+        let next_step = movement.next_step();
+        Some(ArmySnapshot {
+            id,
+            owner: w.get::<ArmyOwner>(e)?.0,
+            location,
+            men: w.get::<Strength>(e)?.men,
+            speed: w.get::<Speed>(e)?.0,
+            next_step,
+            progress: movement.progress,
+            step_cost: next_step
+                .and_then(|n| self.map().edge_cost(location, n))
+                .unwrap_or(0),
+            destination: movement.destination(),
+        })
+    }
+
+    /// Pasos que le quedan a un ejército (vacío si está parado).
+    #[must_use]
+    pub fn army_route(&self, id: ArmyId) -> &[ProvinceId] {
+        self.world
+            .resource::<ArmyIndex>()
+            .0
+            .get(&id)
+            .and_then(|&e| self.world.get::<Movement>(e))
+            .map_or(&[], Movement::remaining)
     }
 
     /// Hash BLAKE3 del estado completo.

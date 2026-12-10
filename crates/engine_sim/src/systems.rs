@@ -4,12 +4,13 @@
 use bevy_ecs::message::{Message, Messages};
 use bevy_ecs::prelude::*;
 use engine_core::rng::symmetric_fixed;
-use engine_core::{Fixed, RngStream, math::scale_i64};
+use engine_core::{CountryId, Fixed, ProvinceId, RngStream, math::scale_i64};
 
 use crate::command::{CommandQueue, SimCommand};
 use crate::components::{
     Country, GrowthRate, Population, Province, ProvinceCount, ProvinceOwner, Treasury,
 };
+use crate::military;
 use crate::resources::{
     CountryIndex, DeterministicRng, EconomyRules, ProvinceIndex, ProvinceOwnerChanged,
     SimulationClock,
@@ -19,32 +20,51 @@ use crate::resources::{
 pub const POPULATION_STREAM: RngStream = RngStream(0x504F_5055); // "POPU"
 
 /// Aplica los comandos programados para el tick actual, en orden de clave.
-pub fn apply_commands_system(
-    clock: Res<SimulationClock>,
-    mut queue: ResMut<CommandQueue>,
-    index: Res<ProvinceIndex>,
-    mut owners: Query<&mut ProvinceOwner>,
-    mut changed: MessageWriter<ProvinceOwnerChanged>,
-) {
-    for (_key, command) in queue.drain_due(clock.tick()) {
+///
+/// Es un sistema exclusivo (`&mut World`): los comandos pueden crear
+/// entidades y deben verse entre sí en orden estricto (p. ej. `SpawnArmy`
+/// seguido de `MoveArmy` en el mismo tick). La fase es diminuta, así que
+/// renunciar al paralelismo aquí no cuesta nada.
+pub fn apply_commands_system(world: &mut World) {
+    let tick = world.resource::<SimulationClock>().tick();
+    let due = world.resource_mut::<CommandQueue>().drain_due(tick);
+    for (_key, command) in due {
         match command {
-            SimCommand::TransferProvince { province, to } => {
-                // Validado al encolar; un fallo aquí indica estado corrupto.
-                let Some(mut owner) = index.get(province).and_then(|e| owners.get_mut(e).ok())
-                else {
-                    continue;
-                };
-                if owner.0 != to {
-                    changed.write(ProvinceOwnerChanged {
-                        province,
-                        previous: owner.0,
-                        new: to,
-                    });
-                    owner.0 = to;
-                }
+            SimCommand::TransferProvince { province, to } => transfer_province(world, province, to),
+            SimCommand::SpawnArmy {
+                owner,
+                province,
+                men,
+            } => {
+                military::spawn_army(world, owner, province, men);
+            }
+            SimCommand::MoveArmy { army, to } => {
+                military::order_move(world, army, to);
             }
         }
     }
+}
+
+fn transfer_province(world: &mut World, province: ProvinceId, to: Option<CountryId>) {
+    // Validado al encolar; un fallo aquí indica estado corrupto.
+    let Some(entity) = world.resource::<ProvinceIndex>().get(province) else {
+        return;
+    };
+    let Some(mut owner) = world.get_mut::<ProvinceOwner>(entity) else {
+        return;
+    };
+    if owner.0 == to {
+        return;
+    }
+    let previous = owner.0;
+    owner.0 = to;
+    world
+        .resource_mut::<Messages<ProvinceOwnerChanged>>()
+        .write(ProvinceOwnerChanged {
+            province,
+            previous,
+            new: to,
+        });
 }
 
 /// Mantiene la caché [`ProvinceCount`] a partir de los cambios de dueño.

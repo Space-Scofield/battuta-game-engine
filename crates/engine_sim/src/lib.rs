@@ -15,6 +15,7 @@
 pub mod command;
 pub mod components;
 pub mod hash;
+pub mod military;
 pub mod resources;
 pub mod scenario;
 pub mod schedule;
@@ -22,6 +23,8 @@ pub mod simulation;
 pub mod systems;
 
 pub use command::{CommandError, CommandKey, IssuerId, ScheduledCommand, SimCommand};
-pub use scenario::{CountrySetup, ProvinceSetup, Scenario, ScenarioError, procedural_scenario};
+pub use scenario::{
+    ArmySetup, CountrySetup, ProvinceSetup, Scenario, ScenarioError, procedural_scenario,
+};
 pub use schedule::SimPhase;
-pub use simulation::{CountrySnapshot, ProvinceSnapshot, SimError, Simulation};
+pub use simulation::{ArmySnapshot, CountrySnapshot, ProvinceSnapshot, SimError, Simulation};

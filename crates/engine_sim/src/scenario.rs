@@ -5,8 +5,8 @@ use std::collections::BinaryHeap;
 
 use engine_core::math::ratio;
 use engine_core::{CountryId, Fixed, ProvinceId};
-use engine_map::ProvinceGraph;
 use engine_map::generators::hash64;
+use engine_map::{ProvinceGeometry, ProvinceGraph};
 use thiserror::Error;
 
 /// Estado inicial de una provincia (en el mismo orden que el grafo).
@@ -31,6 +31,20 @@ pub struct Scenario {
     pub map: ProvinceGraph,
     pub provinces: Vec<ProvinceSetup>,
     pub countries: Vec<CountrySetup>,
+    /// Ejércitos iniciales.
+    pub armies: Vec<ArmySetup>,
+    /// Geometría por provincia para la heurística de rutas (vacía = sin
+    /// heurística). Solo afecta a qué ruta se elige entre las de igual coste,
+    /// nunca al determinismo.
+    pub geometry: Vec<ProvinceGeometry>,
+}
+
+/// Ejército inicial.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArmySetup {
+    pub owner: CountryId,
+    pub province: ProvinceId,
+    pub men: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -43,6 +57,8 @@ pub enum ScenarioError {
     NegativePopulation(u32),
     #[error("demasiados países para ids de 32 bits")]
     TooManyCountries,
+    #[error("el ejército inicial {0} es inválido (país, provincia o efectivos)")]
+    InvalidArmy(usize),
 }
 
 impl Scenario {
@@ -70,6 +86,14 @@ impl Scenario {
             }
             if p.population < 0 {
                 return Err(ScenarioError::NegativePopulation(i));
+            }
+        }
+        for (i, a) in self.armies.iter().enumerate() {
+            if a.owner.index() >= self.countries.len()
+                || !self.map.contains(a.province)
+                || a.men <= 0
+            {
+                return Err(ScenarioError::InvalidArmy(i));
             }
         }
         Ok(())
@@ -145,6 +169,16 @@ pub fn procedural_scenario(
             };
             capitals.len()
         ],
+        armies: capitals
+            .iter()
+            .enumerate()
+            .map(|(i, &province)| ArmySetup {
+                owner: CountryId(i as u32),
+                province,
+                men: 10_000,
+            })
+            .collect(),
+        geometry: Vec::new(),
     }
 }
 

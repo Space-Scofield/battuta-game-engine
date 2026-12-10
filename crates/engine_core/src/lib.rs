@@ -12,6 +12,6 @@ pub mod rng;
 
 pub use clock::{GameDate, SimulationClock, TICKS_PER_DAY, TICKS_PER_MONTH, TICKS_PER_YEAR};
 pub use hash::{StableHash, StateHash, StateHasher};
-pub use ids::{CountryId, ProvinceId, RegionId};
+pub use ids::{ArmyId, CountryId, ProvinceId, RegionId};
 pub use math::Fixed;
 pub use rng::{DeterministicRng, RngStream};
