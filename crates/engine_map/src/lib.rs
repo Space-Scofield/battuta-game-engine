@@ -11,9 +11,11 @@
 
 pub mod generators;
 pub mod graph;
+pub mod hpa;
 pub mod idmap;
 pub mod path;
 
 pub use graph::{MapError, ProvinceGraph, ProvinceGraphBuilder};
-pub use idmap::{IdMap, MapTopology, ProvinceGeometry, build_topology};
-pub use path::{Path, find_path, find_path_with};
+pub use hpa::{HierarchicalPathfinder, PortalPolicy};
+pub use idmap::{IdMap, MapTopology, ProvinceGeometry, build_topology, centroid_distance};
+pub use path::{Path, find_path, find_path_filtered, find_path_with};

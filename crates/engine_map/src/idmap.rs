@@ -85,8 +85,10 @@ pub struct MapTopology {
 
 /// Construye el grafo de adyacencia y la geometría a partir de la imagen.
 ///
-/// El coste de cada arista es la distancia euclídea entera entre centroides
-/// (mínimo 1), calculada con `isqrt` para no usar flotantes.
+/// El coste de cada arista es la distancia euclídea entre centroides
+/// redondeada **hacia arriba** (mínimo 1), calculada con enteros. Redondear
+/// hacia arriba garantiza que [`centroid_distance`] (hacia abajo) sea una
+/// heurística A* admisible.
 ///
 /// # Errors
 /// Si `regions.len()` no cubre todas las provincias de la imagen o el grafo
@@ -148,7 +150,7 @@ pub fn build_topology(map: &IdMap, regions: &[RegionId]) -> Result<MapTopology, 
         let (bx, by) = geometry[b as usize].centroid;
         let dx = u64::from(ax.abs_diff(bx));
         let dy = u64::from(ay.abs_diff(by));
-        let cost = (dx * dx + dy * dy).isqrt().max(1);
+        let cost = ceil_sqrt(dx * dx + dy * dy).max(1);
         builder.add_edge(
             ProvinceId(a),
             ProvinceId(b),
@@ -161,9 +163,35 @@ pub fn build_topology(map: &IdMap, regions: &[RegionId]) -> Result<MapTopology, 
     })
 }
 
+/// Raíz cuadrada entera redondeada hacia arriba.
+#[must_use]
+pub const fn ceil_sqrt(v: u64) -> u64 {
+    let r = v.isqrt();
+    if r * r < v { r + 1 } else { r }
+}
+
+/// Distancia euclídea entre centroides redondeada hacia abajo: cota inferior
+/// del coste de cualquier ruta entre dos provincias (heurística admisible).
+#[must_use]
+pub fn centroid_distance(geometry: &[ProvinceGeometry], a: ProvinceId, b: ProvinceId) -> u64 {
+    let (ax, ay) = geometry[a.index()].centroid;
+    let (bx, by) = geometry[b.index()].centroid;
+    let dx = u64::from(ax.abs_diff(bx));
+    let dy = u64::from(ay.abs_diff(by));
+    (dx * dx + dy * dy).isqrt()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ceil_sqrt_rounds_up() {
+        assert_eq!(ceil_sqrt(0), 0);
+        assert_eq!(ceil_sqrt(16), 4);
+        assert_eq!(ceil_sqrt(17), 5);
+        assert_eq!(ceil_sqrt(u64::MAX), 1 << 32);
+    }
 
     #[test]
     fn rejects_bad_dimensions() {

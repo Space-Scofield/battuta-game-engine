@@ -38,6 +38,20 @@ pub fn find_path_with(
     to: ProvinceId,
     heuristic: impl Fn(ProvinceId) -> u64,
 ) -> Option<Path> {
+    find_path_filtered(graph, from, to, heuristic, |_| true)
+}
+
+/// A* que solo atraviesa provincias para las que `allowed` devuelve `true`
+/// (además de `from` y `to`). Base del refinado por corredor de HPA* y, en el
+/// futuro, del acceso militar.
+#[must_use]
+pub fn find_path_filtered(
+    graph: &ProvinceGraph,
+    from: ProvinceId,
+    to: ProvinceId,
+    heuristic: impl Fn(ProvinceId) -> u64,
+    allowed: impl Fn(ProvinceId) -> bool,
+) -> Option<Path> {
     if !graph.contains(from) || !graph.contains(to) {
         return None;
     }
@@ -73,6 +87,9 @@ pub fn find_path_with(
             continue; // Entrada obsoleta.
         }
         for (next, cost) in graph.edges(current) {
+            if next != to && !allowed(next) {
+                continue;
+            }
             let candidate = g + u64::from(cost);
             let slot = next.index();
             if candidate < best[slot] {
