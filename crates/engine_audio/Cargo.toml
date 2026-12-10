@@ -1,0 +1,23 @@
+[package]
+name = "engine_audio"
+description = "Audio dinámico: música contextual con crossfade y efectos con cooldown (kira)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Salida real por la tarjeta de sonido (cpal). En Linux requiere las cabeceras
+# de ALSA para compilar (libasound2-dev / alsa-lib-devel). Sin esta feature el
+# motor funciona en modo silencioso (headless / CI).
+device = ["kira/cpal"]
+
+[dependencies]
+engine_core.workspace = true
+kira.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

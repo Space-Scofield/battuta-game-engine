@@ -10,6 +10,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/Space-Scofield/battuta-game-engine"
 
 [workspace.dependencies]
+engine_audio = { path = "crates/engine_audio" }
 engine_core = { path = "crates/engine_core" }
 engine_map = { path = "crates/engine_map" }
 engine_render = { path = "crates/engine_render" }
@@ -27,6 +28,7 @@ png = "0.18"
 pollster = "1.0"
 wgpu = "30"
 winit = "0.30"
+kira = { version = "0.12", default-features = false, features = ["ogg", "vorbis", "wav", "pcm"] }
 fixed = "1.31"
 rand_chacha = "0.10"
 rand_core = "0.10"
