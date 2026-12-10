@@ -11,7 +11,9 @@
 
 pub mod generators;
 pub mod graph;
+pub mod idmap;
 pub mod path;
 
 pub use graph::{MapError, ProvinceGraph, ProvinceGraphBuilder};
+pub use idmap::{IdMap, MapTopology, ProvinceGeometry, build_topology};
 pub use path::{Path, find_path, find_path_with};

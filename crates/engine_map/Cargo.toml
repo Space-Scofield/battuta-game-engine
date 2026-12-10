@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 engine_core.workspace = true
+rayon.workspace = true
 thiserror.workspace = true
 
 [lints]

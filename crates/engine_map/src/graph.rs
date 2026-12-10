@@ -16,6 +16,12 @@ pub enum MapError {
     ZeroCost(ProvinceId, ProvinceId),
     #[error("la provincia {0} no tiene región asignada")]
     MissingRegion(ProvinceId),
+    #[error("imagen de ids inválida: {width}x{height} con {pixels} píxeles")]
+    InvalidImage {
+        width: u32,
+        height: u32,
+        pixels: usize,
+    },
     #[error("demasiados elementos para índices de 32 bits")]
     TooLarge,
 }
