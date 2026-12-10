@@ -1,0 +1,18 @@
+[package]
+name = "engine_sim"
+description = "Simulación headless sobre bevy_ecs: estado del mundo, sistemas y bucle de ticks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bevy_ecs.workspace = true
+engine_core.workspace = true
+engine_map.workspace = true
+rand_core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

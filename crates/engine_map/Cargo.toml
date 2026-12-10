@@ -1,0 +1,15 @@
+[package]
+name = "engine_map"
+description = "Topología del mapa: grafo jerárquico de provincias y búsqueda de rutas."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

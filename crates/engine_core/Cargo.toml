@@ -1,0 +1,23 @@
+[package]
+name = "engine_core"
+description = "Tipos base del motor: punto fijo, reloj, RNG determinista y hashing de estado."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Deriva `bevy_ecs::Resource` en los tipos que actúan como recursos globales.
+ecs = ["dep:bevy_ecs"]
+
+[dependencies]
+bevy_ecs = { workspace = true, optional = true }
+blake3.workspace = true
+fixed.workspace = true
+rand_chacha.workspace = true
+rand_core.workspace = true
+
+[lints]
+workspace = true
