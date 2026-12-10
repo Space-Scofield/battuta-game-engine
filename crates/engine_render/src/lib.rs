@@ -23,11 +23,13 @@ pub mod camera;
 pub mod capture;
 pub mod gpu;
 pub mod map;
+pub mod units;
 
 pub use camera::Camera2D;
 pub use capture::{CaptureError, OffscreenTarget};
 pub use gpu::{FrameError, GpuContext, GpuError};
 pub use map::{MapRenderer, MapStyle, ProvinceVisual};
+pub use units::{MarkerKind, UnitInstance, UnitRenderer};
 
 /// Reexportado para que las capas superiores usen exactamente la misma versión.
 pub use wgpu;
