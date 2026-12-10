@@ -20,9 +20,10 @@ bevy_ecs = { version = "0.20", default-features = false, features = ["std", "asy
 anyhow = "1.0"
 blake3 = "1.8"
 bytemuck = { version = "1.25", features = ["derive"] }
-egui = "0.38"
+egui = { version = "0.38", features = ["default_fonts", "monochrome_emoji_fonts"] }
 egui-wgpu = { version = "0.38", features = ["winit"] }
 egui-winit = "0.38"
+png = "0.18"
 pollster = "1.0"
 wgpu = "30"
 winit = "0.30"

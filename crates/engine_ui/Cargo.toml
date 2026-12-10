@@ -1,0 +1,18 @@
+[package]
+name = "engine_ui"
+description = "Interfaz egui: herramientas de debug, inspector y modos de mapa."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+egui.workspace = true
+engine_core.workspace = true
+engine_map.workspace = true
+engine_render.workspace = true
+engine_sim.workspace = true
+
+[lints]
+workspace = true
