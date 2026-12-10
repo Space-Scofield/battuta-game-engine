@@ -1,0 +1,19 @@
+[package]
+name = "engine_render"
+description = "Renderizado wgpu: cámara 2D y mapa por textura de ids + datos por provincia."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+thiserror.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+naga = { version = "30", features = ["wgsl-in"] }

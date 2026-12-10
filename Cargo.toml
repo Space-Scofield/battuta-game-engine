@@ -12,9 +12,20 @@ repository = "https://github.com/Space-Scofield/battuta-game-engine"
 [workspace.dependencies]
 engine_core = { path = "crates/engine_core" }
 engine_map = { path = "crates/engine_map" }
+engine_render = { path = "crates/engine_render" }
+engine_sim = { path = "crates/engine_sim" }
+engine_ui = { path = "crates/engine_ui" }
 
 bevy_ecs = { version = "0.20", default-features = false, features = ["std", "async_executor", "multi_threaded"] }
+anyhow = "1.0"
 blake3 = "1.8"
+bytemuck = { version = "1.25", features = ["derive"] }
+egui = "0.38"
+egui-wgpu = { version = "0.38", features = ["winit"] }
+egui-winit = "0.38"
+pollster = "1.0"
+wgpu = "30"
+winit = "0.30"
 fixed = "1.31"
 rand_chacha = "0.10"
 rand_core = "0.10"
